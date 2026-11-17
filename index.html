@@ -244,6 +244,29 @@
   .qd-input-row input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .qd-input-row input:focus { outline: none; border-color: var(--primary-1); box-shadow: 0 0 0 3px rgba(108,99,255,0.15); }
   .qd-actions { display: flex; gap: 10px; }
+  .sync-bar {
+    margin: 12px 16px 0; padding: 10px 12px; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
+    display: flex; align-items: center; gap: 10px; font-size: 12.5px;
+  }
+  .sync-info { flex: 1; min-width: 0; }
+  .sync-line1 { font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sync-line2 { color: var(--text-muted); margin-top: 2px; line-height: 1.35; }
+  .sync-line2.ok { color: var(--success); }
+  .sync-line2.wait { color: #D97706; }
+  .sync-line2.err { color: var(--danger); }
+  .sync-bar button { padding: 8px 10px; font-size: 13px; border-radius: 10px; flex: 0 0 auto; }
+  .qd-desc { font-size: 13px; color: var(--text); margin-top: 4px; }
+  .qd-warn { font-size: 12.5px; color: #B45309; background: #FEF3C7; border-radius: 10px; padding: 6px 10px; margin-top: 8px; }
+  .item-desc { font-size: 12px; color: var(--text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-field { margin-top: 12px; }
+  .set-field label { display: block; font-size: 12.5px; color: var(--text-muted); margin-bottom: 4px; }
+  .set-field input {
+    width: 100%; padding: 11px 12px; border-radius: 12px; border: 1.5px solid var(--border);
+    font-size: 14px; background: var(--surface); color: var(--text);
+  }
+  .set-field input:focus { outline: none; border-color: var(--primary-1); }
+  .set-note { font-size: 12px; color: var(--text-muted); margin-top: 10px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -265,7 +288,9 @@
   <div class="qty-dialog">
     <h3 id="qdTitle">ใส่จำนวนชิ้นที่นับได้</h3>
     <div class="qd-part" id="qdPart"></div>
+    <div class="qd-desc" id="qdDesc"></div>
     <div class="qd-current" id="qdCurrent"></div>
+    <div class="qd-warn" id="qdWarn" style="display:none"></div>
     <div class="qd-input-row">
       <button class="qty-btn" id="qdDec" type="button">−</button>
       <input type="number" id="qdInput" min="1" step="1" inputmode="numeric" value="1" aria-label="จำนวนชิ้น">
@@ -274,6 +299,40 @@
     <div class="qd-actions">
       <button class="btn-ghost" id="qdCancel" type="button">ยกเลิก</button>
       <button class="btn-primary" id="qdOk" type="button">✔ บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<div class="sync-bar" id="syncBar">
+  <div class="sync-info">
+    <div class="sync-line1" id="syncLine1">โหมดเครื่องเดียว</div>
+    <div class="sync-line2" id="syncLine2">ยังไม่เชื่อม Google Sheet</div>
+  </div>
+  <button class="btn-secondary" id="syncNowBtn" type="button" style="display:none">⟳ ส่ง</button>
+  <button class="btn-ghost" id="settingsBtn" type="button" aria-label="ตั้งค่า">⚙</button>
+</div>
+
+<div class="qty-modal" id="setModal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="qty-dialog">
+    <h3 id="setTitle">ตั้งค่า</h3>
+    <div class="set-field">
+      <label for="setName">ชื่อคนนับ</label>
+      <input type="text" id="setName" placeholder="เช่น สมชาย" autocomplete="name">
+    </div>
+    <div class="set-field">
+      <label for="setApi">ลิงก์ระบบ (Google Apps Script /exec)</label>
+      <input type="url" id="setApi" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <div class="set-field">
+      <label for="setKey">รหัส (key)</label>
+      <input type="text" id="setKey" placeholder="ได้จากหัวหน้า">
+    </div>
+    <div class="set-note">ปกติไม่ต้องกรอกลิงก์และรหัสเอง — เปิดลิงก์ที่หัวหน้าส่งให้ครั้งเดียว แอปจะจำไว้<br>
+      <span id="setPartsInfo"></span></div>
+    <div class="qd-actions" style="margin-top:14px">
+      <button class="btn-ghost" id="setCancel" type="button">ปิด</button>
+      <button class="btn-secondary" id="setRefresh" type="button">↻ โหลดรายชื่อ Part</button>
+      <button class="btn-primary" id="setSave" type="button">บันทึก</button>
     </div>
   </div>
 </div>
@@ -350,6 +409,8 @@
   const qdPart = document.getElementById('qdPart');
   const qdCurrent = document.getElementById('qdCurrent');
   const qdInput = document.getElementById('qdInput');
+  const qdDesc = document.getElementById('qdDesc');
+  const qdWarn = document.getElementById('qdWarn');
   let pendingPart = null; // part waiting for a quantity in the dialog
 
   let stream = null;
@@ -446,6 +507,7 @@
     flashOnce();
     beep();
     saveItems();
+    enqueue(partNo, qty);
     render();
     showToast(
       '✅ สแกนสำเร็จ: ' + partNo,
@@ -482,6 +544,14 @@
     pendingPart = partNo;
     vibrate(); beep();
     qdPart.textContent = partNo;
+    const info = partInfo(partNo);
+    qdDesc.textContent = info && info[1] ? info[1] : '';
+    if (isConnected() && partsLoaded() && !info) {
+      qdWarn.textContent = '⚠️ ไม่พบ Part นี้ใน Master — ตรวจดูว่าสแกนถูกตัวไหม (ถ้าถูกก็บันทึกได้ หัวหน้าจะเห็นในรายงาน)';
+      qdWarn.style.display = '';
+    } else {
+      qdWarn.style.display = 'none';
+    }
     qdCurrent.textContent = items[partNo]
       ? 'มีอยู่แล้ว ' + items[partNo].count + ' ชิ้น — จำนวนที่ใส่จะบวกเพิ่มเข้าไป'
       : 'รายการใหม่';
@@ -524,6 +594,8 @@
 
   function adjustQty(partNo, delta){
     if (!items[partNo]) return;
+    if (items[partNo].count + delta < 0) delta = -items[partNo].count;
+    enqueue(partNo, delta);
     items[partNo].count += delta;
     items[partNo].lastTime = nowStr();
     items[partNo].ts = Date.now();
@@ -539,8 +611,10 @@
     if (n === items[partNo].count) return;
     if (n === 0) {
       if (!confirm('ตั้งจำนวนเป็น 0 จะลบรายการ "' + partNo + '" ออก ยืนยัน?')) { render(); return; }
+      enqueue(partNo, -items[partNo].count);
       delete items[partNo];
     } else {
+      enqueue(partNo, n - items[partNo].count);
       items[partNo].count = n;
       items[partNo].lastTime = nowStr();
       items[partNo].ts = Date.now();
@@ -564,6 +638,7 @@
       return `<div class="item-card">
         <div class="item-info">
           <div class="item-part">${escapeHtml(k)}</div>
+          ${(() => { const inf = partInfo(k); return inf && inf[1] ? `<div class="item-desc">${escapeHtml(inf[1])}</div>` : ''; })()}
           <div class="item-time">ล่าสุด ${it.lastTime}</div>
         </div>
         <div class="item-qty">
@@ -617,7 +692,10 @@
 
   clearBtn.addEventListener('click', () => {
     if (Object.keys(items).length === 0) return;
-    if (confirm('ล้างรายการนับทั้งหมด?')) {
+    const msg = isConnected()
+      ? 'ล้างรายการบนหน้าจอเครื่องนี้?\n(ข้อมูลที่ส่งเข้า Google Sheet แล้วจะไม่ถูกลบ และรายการที่รอส่งจะยังส่งต่อ)'
+      : 'ล้างรายการนับทั้งหมด?';
+    if (confirm(msg)) {
       items = {};
       saveItems();
       render();
@@ -780,6 +858,229 @@
     reader.readAsDataURL(file);
     fileInput.value = ''; // allow re-selecting the same file next time
   });
+
+  // ================================================================
+  //  Google Sheet sync (offline-first)
+  //  - every change becomes a queue entry {id, part, qty, t, session}
+  //  - the queue is kept in localStorage and sent whenever there is signal
+  //  - the server ignores ids it already has, so re-sending is safe
+  // ================================================================
+  const CFG_KEY = 'qr_stock_count_cfg_v1';
+  const QUEUE_KEY = 'qr_stock_count_queue_v1';
+  const PARTS_KEY = 'qr_stock_count_parts_v1';
+  const ITEMS_SESSION_KEY = 'qr_stock_count_items_session_v1';
+  const BATCH = 200;
+
+  const syncLine1 = document.getElementById('syncLine1');
+  const syncLine2 = document.getElementById('syncLine2');
+  const syncNowBtn = document.getElementById('syncNowBtn');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const setModal = document.getElementById('setModal');
+  const setName = document.getElementById('setName');
+  const setApi = document.getElementById('setApi');
+  const setKey = document.getElementById('setKey');
+  const setPartsInfo = document.getElementById('setPartsInfo');
+
+  function loadJSON(key, fallback){
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+  }
+  function saveJSON(key, val){
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }
+  function newId(){
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+  }
+
+  let cfg = loadJSON(CFG_KEY, {});
+  if (!cfg.deviceId) { cfg.deviceId = newId().slice(0, 12); saveJSON(CFG_KEY, cfg); }
+  let queue = loadJSON(QUEUE_KEY, []);
+  let partsCache = loadJSON(PARTS_KEY, null); // { session, map: {NORMKEY: [part, desc]}, count, at }
+  let syncing = false;
+  let lastError = '';
+  let lastSyncAt = null;
+  let syncTimer = null;
+
+  // link from the supervisor: ?api=...&key=...  -> remember and strip from the address bar
+  (function readLinkParams(){
+    const sp = new URLSearchParams(location.search);
+    if (sp.get('api') && sp.get('key')) {
+      cfg.api = sp.get('api').trim();
+      cfg.key = sp.get('key').trim();
+      saveJSON(CFG_KEY, cfg);
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+    }
+  })();
+
+  function isConnected(){ return !!(cfg.api && cfg.key); }
+  function normKey(s){ return String(s || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
+  function partsLoaded(){ return !!(partsCache && partsCache.map); }
+  function partInfo(part){ return partsLoaded() ? partsCache.map[normKey(part)] || null : null; }
+  function currentSession(){ return partsCache && partsCache.session || ''; }
+
+  function enqueue(part, qty){
+    if (!isConnected() || !qty) return;
+    queue.push({ id: newId(), part: part, qty: qty, t: new Date().toISOString(), session: currentSession() });
+    saveJSON(QUEUE_KEY, queue);
+    updateSyncBar();
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncNow, 1200);
+  }
+
+  async function syncNow(){
+    if (!isConnected() || syncing || queue.length === 0) { updateSyncBar(); return; }
+    syncing = true;
+    updateSyncBar();
+    try {
+      while (queue.length) {
+        const batch = queue.slice(0, BATCH);
+        const res = await fetch(cfg.api, {
+          method: 'POST',
+          body: JSON.stringify({ key: cfg.key, counter: cfg.counter || '', deviceId: cfg.deviceId, scans: batch })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'ระบบตอบกลับผิดพลาด');
+        const done = new Set(data.accepted || []);
+        queue = queue.filter(q => !done.has(q.id));
+        saveJSON(QUEUE_KEY, queue);
+        if (data.session !== undefined) applySession(data.session);
+        if (!done.size) { // nothing accepted (e.g. no open session yet) — stop and retry later
+          lastError = data.session ? '' : 'หัวหน้ายังไม่เปิดรอบนับ — เก็บไว้ในเครื่องก่อน';
+          break;
+        }
+        lastError = '';
+        lastSyncAt = new Date();
+      }
+    } catch (err) {
+      lastError = (navigator.onLine === false || err instanceof TypeError)
+        ? 'ไม่มีสัญญาณ/เชื่อมระบบไม่ได้ — จะลองส่งใหม่อัตโนมัติ'
+        : 'ส่งไม่สำเร็จ: ' + err.message;
+    } finally {
+      syncing = false;
+      updateSyncBar();
+    }
+  }
+
+  async function fetchParts(showResult){
+    if (!isConnected()) return;
+    try {
+      const url = cfg.api + (cfg.api.includes('?') ? '&' : '?') + 'action=parts&key=' + encodeURIComponent(cfg.key);
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'โหลดไม่สำเร็จ');
+      const map = {};
+      (data.parts || []).forEach(p => { map[normKey(p[0])] = [p[0], p[1] || '']; });
+      partsCache = { session: data.session || '', map: map, count: Object.keys(map).length, at: new Date().toISOString() };
+      saveJSON(PARTS_KEY, partsCache);
+      applySession(partsCache.session);
+      lastError = '';
+      render();
+      if (showResult) showToast('↻ โหลดรายชื่อ Part แล้ว', partsCache.count + ' รายการ' + (partsCache.session ? ' — รอบ: ' + partsCache.session : ''));
+    } catch (err) {
+      if (showResult) showToast('โหลดรายชื่อ Part ไม่สำเร็จ', err.message, true);
+      if (!lastError) lastError = (navigator.onLine === false || err instanceof TypeError) ? 'ไม่มีสัญญาณ/เชื่อมระบบไม่ได้' : 'เชื่อมระบบไม่ได้: ' + err.message;
+    }
+    updateSyncBar();
+    updateSetPartsInfo();
+  }
+
+  // When the supervisor opens a new round, start this phone's on-screen list fresh.
+  function applySession(session){
+    if (partsCache) { partsCache.session = session || ''; saveJSON(PARTS_KEY, partsCache); }
+    if (!session) return;
+    const prev = loadJSON(ITEMS_SESSION_KEY, null);
+    if (prev !== session) {
+      if (prev && Object.keys(items).length) {
+        items = {};
+        saveItems();
+        render();
+        showToast('เริ่มรอบนับใหม่: ' + session, 'ล้างรายการบนหน้าจอของรอบก่อนแล้ว');
+      }
+      saveJSON(ITEMS_SESSION_KEY, session);
+    }
+    updateSyncBar();
+  }
+
+  function updateSyncBar(){
+    if (!isConnected()) {
+      syncLine1.textContent = 'โหมดเครื่องเดียว';
+      syncLine2.textContent = 'ยังไม่เชื่อม Google Sheet — กด ⚙ เพื่อตั้งค่า';
+      syncLine2.className = 'sync-line2';
+      syncNowBtn.style.display = 'none';
+      return;
+    }
+    const s = currentSession();
+    syncLine1.textContent = '👤 ' + (cfg.counter || '(ยังไม่ใส่ชื่อ)') + ' · ' + (s ? 'รอบ: ' + s : '⚠️ ยังไม่เปิดรอบนับ');
+    syncNowBtn.style.display = queue.length ? '' : 'none';
+    if (syncing) {
+      syncLine2.textContent = '🔄 กำลังส่ง ' + queue.length + ' รายการ...';
+      syncLine2.className = 'sync-line2 wait';
+    } else if (queue.length) {
+      syncLine2.textContent = '🟠 รอส่ง ' + queue.length + ' รายการ' + (lastError ? ' — ' + lastError : '');
+      syncLine2.className = 'sync-line2 ' + (lastError ? 'err' : 'wait');
+    } else if (lastError) {
+      syncLine2.textContent = '🔴 ' + lastError;
+      syncLine2.className = 'sync-line2 err';
+    } else {
+      syncLine2.textContent = '🟢 ส่งครบแล้ว' + (lastSyncAt ? ' (' + lastSyncAt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ')' : '');
+      syncLine2.className = 'sync-line2 ok';
+    }
+  }
+
+  function updateSetPartsInfo(){
+    setPartsInfo.textContent = partsLoaded()
+      ? 'รายชื่อ Part ในเครื่อง: ' + partsCache.count + ' รายการ (โหลดเมื่อ ' + new Date(partsCache.at).toLocaleString('th-TH') + ')'
+      : 'ยังไม่ได้โหลดรายชื่อ Part';
+  }
+
+  function openSettings(){
+    setName.value = cfg.counter || '';
+    setApi.value = cfg.api || '';
+    setKey.value = cfg.key || '';
+    updateSetPartsInfo();
+    setModal.classList.add('show');
+    setTimeout(() => (cfg.counter ? setApi : setName).focus(), 50);
+  }
+  function closeSettings(){ setModal.classList.remove('show'); }
+  function saveSettings(){
+    const name = setName.value.trim();
+    const api = setApi.value.trim();
+    const key = setKey.value.trim();
+    if ((api || key) && !name) { setName.focus(); showToast('กรุณาใส่ชื่อคนนับ', '', true); return; }
+    const changedServer = api !== (cfg.api || '') || key !== (cfg.key || '');
+    cfg.counter = name; cfg.api = api; cfg.key = key;
+    saveJSON(CFG_KEY, cfg);
+    closeSettings();
+    updateSyncBar();
+    if (changedServer) { partsCache = null; saveJSON(PARTS_KEY, null); }
+    if (isConnected()) { fetchParts(true).then(syncNow); }
+  }
+
+  settingsBtn.addEventListener('click', openSettings);
+  document.getElementById('setCancel').addEventListener('click', closeSettings);
+  document.getElementById('setSave').addEventListener('click', saveSettings);
+  document.getElementById('setRefresh').addEventListener('click', () => {
+    if (!isConnected()) { showToast('ยังไม่ได้ตั้งค่าลิงก์ระบบ', '', true); return; }
+    fetchParts(true);
+  });
+  setModal.addEventListener('click', (e) => { if (e.target === setModal) closeSettings(); });
+  syncNowBtn.addEventListener('click', () => { lastError = ''; syncNow(); });
+  window.addEventListener('online', () => { lastError = ''; fetchParts(false).then(syncNow); });
+  window.addEventListener('offline', () => { lastError = 'ไม่มีสัญญาณ — จะส่งให้อัตโนมัติเมื่อมีสัญญาณ'; updateSyncBar(); });
+  setInterval(syncNow, 20000);
+  setInterval(() => fetchParts(false), 10 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+
+  // let the app open without signal (needs https, e.g. Netlify)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  updateSyncBar();
+  if (isConnected()) {
+    if (!cfg.counter) openSettings();
+    fetchParts(false).then(syncNow);
+  }
 
   render();
 })();

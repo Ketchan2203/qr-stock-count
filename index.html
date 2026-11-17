@@ -162,6 +162,16 @@
     box-shadow: none;
   }
   .qty-num { font-size: 18px; font-weight: 800; color: var(--teal); min-width: 28px; text-align: center; }
+  input.qty-input {
+    width: 64px; padding: 4px 6px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface);
+    font-size: 18px; font-weight: 800; color: var(--teal); text-align: center;
+    -moz-appearance: textfield;
+  }
+  input.qty-input::-webkit-outer-spin-button,
+  input.qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input.qty-input:focus { outline: 2px solid var(--primary-1); outline-offset: 1px; }
+  .manual-row input#manualQty { flex: 0 0 76px; width: 76px; min-width: 0; text-align: center; }
 
   .empty-state { text-align: center; padding: 44px 16px; color: var(--text-muted); font-size: 13px; }
 
@@ -240,6 +250,7 @@
 
 <div class="manual-row">
   <input type="text" id="manualInput" placeholder="หรือพิมพ์ Part No. เอง แล้วกด Enter">
+  <input type="number" id="manualQty" min="1" step="1" inputmode="numeric" value="1" title="จำนวนที่จะเพิ่ม" aria-label="จำนวนที่จะเพิ่ม">
 </div>
 
 <div class="manual-row">
@@ -272,6 +283,7 @@
   const emptyState = document.getElementById('emptyState');
   const totalBadge = document.getElementById('totalBadge');
   const manualInput = document.getElementById('manualInput');
+  const manualQty = document.getElementById('manualQty');
   const clearBtn = document.getElementById('clearBtn');
   const exportBtn = document.getElementById('exportBtn');
   const uploadBtn = document.getElementById('uploadBtn');
@@ -357,17 +369,19 @@
     return keys;
   }
 
-  function addScan(partNo){
+  function addScan(partNo, qty){
     partNo = partNo.trim();
     if (!partNo) return;
+    qty = parseInt(qty, 10);
+    if (!(qty > 0)) qty = 1;
     const t = nowStr();
     const now = Date.now();
     let isNew = false;
     if (!items[partNo]) {
-      items[partNo] = { count: 1, firstTime: t, lastTime: t, ts: now };
+      items[partNo] = { count: qty, firstTime: t, lastTime: t, ts: now };
       isNew = true;
     } else {
-      items[partNo].count += 1;
+      items[partNo].count += qty;
       items[partNo].lastTime = t;
       items[partNo].ts = now;
     }
@@ -378,7 +392,7 @@
     render();
     showToast(
       '✅ สแกนสำเร็จ: ' + partNo,
-      (isNew ? 'เพิ่มเข้าระบบแล้ว' : 'นับเพิ่มแล้ว') + ' — รวมตอนนี้ ' + items[partNo].count + ' ชิ้น'
+      (isNew ? 'เพิ่มเข้าระบบแล้ว' : 'นับเพิ่มแล้ว') + (qty > 1 ? ' (+' + qty + ')' : '') + ' — รวมตอนนี้ ' + items[partNo].count + ' ชิ้น'
     );
   }
 
@@ -388,6 +402,23 @@
     items[partNo].lastTime = nowStr();
     items[partNo].ts = Date.now();
     if (items[partNo].count <= 0) delete items[partNo];
+    saveItems();
+    render();
+  }
+
+  function setQty(partNo, value){
+    if (!items[partNo]) return;
+    const n = parseInt(value, 10);
+    if (isNaN(n) || n < 0) { render(); return; }
+    if (n === items[partNo].count) return;
+    if (n === 0) {
+      if (!confirm('ตั้งจำนวนเป็น 0 จะลบรายการ "' + partNo + '" ออก ยืนยัน?')) { render(); return; }
+      delete items[partNo];
+    } else {
+      items[partNo].count = n;
+      items[partNo].lastTime = nowStr();
+      items[partNo].ts = Date.now();
+    }
     saveItems();
     render();
   }
@@ -411,7 +442,7 @@
         </div>
         <div class="item-qty">
           <button class="qty-btn" data-action="dec" data-part="${escapeAttr(k)}">−</button>
-          <span class="qty-num">${it.count}</span>
+          <input type="number" class="qty-input" min="0" step="1" inputmode="numeric" value="${it.count}" data-part="${escapeAttr(k)}" aria-label="จำนวน">
           <button class="qty-btn" data-action="inc" data-part="${escapeAttr(k)}">+</button>
         </div>
       </div>`;
@@ -431,12 +462,32 @@
     adjustQty(part, action === 'inc' ? 1 : -1);
   });
 
-  manualInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      addScan(manualInput.value);
-      manualInput.value = '';
-    }
+  // type a quantity directly: commit on Enter or when the field loses focus
+  itemList.addEventListener('change', (e) => {
+    const inp = e.target.closest('.qty-input');
+    if (!inp) return;
+    setQty(inp.getAttribute('data-part'), inp.value);
   });
+  itemList.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.classList.contains('qty-input')) e.target.blur();
+  });
+  itemList.addEventListener('focusin', (e) => {
+    if (e.target.classList.contains('qty-input')) e.target.select();
+  });
+
+  function submitManual(){
+    if (!manualInput.value.trim()) { manualInput.focus(); return; }
+    addScan(manualInput.value, manualQty.value);
+    manualInput.value = '';
+    manualQty.value = '1';
+  }
+  manualInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitManual();
+  });
+  manualQty.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitManual();
+  });
+  manualQty.addEventListener('focus', () => manualQty.select());
 
   clearBtn.addEventListener('click', () => {
     if (Object.keys(items).length === 0) return;

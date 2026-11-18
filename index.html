@@ -704,60 +704,92 @@
     }
   });
 
-  exportBtn.addEventListener('click', () => {
+  // CSV of this phone's list. First 4 columns unchanged; Counter / Device ID / Exported At
+  // let the supervisor page merge files from several phones.
+  function buildCsv(who){
     const keys = Object.keys(items);
-    if (keys.length === 0) { alert('ยังไม่มีข้อมูลให้ export'); return; }
-    const who = ensureCounterName();
-    if (!who) return;
     const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const exportedAt = new Date().toISOString();
-    // First 4 columns unchanged; Counter / Device ID / Exported At let the supervisor page merge files.
     let csv = 'Part No,Quantity Counted,First Scan Time,Last Scan Time,Counter,Device ID,Exported At\n';
     keys.forEach(k => {
       const it = items[k];
       csv += [q(k), it.count, q(it.firstTime), q(it.lastTime), q(who), q(cfg.deviceId), q(exportedAt)].join(',') + '\n';
     });
-    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     const safeName = who.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
     const fname = 'stock_count_' + safeName + '_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
-    a.href = url; a.download = fname;
+    return { text: '﻿' + csv, fname: fname };
+  }
+
+  function downloadCsv(c){
+    const blob = new Blob([c.text], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = c.fname;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 10000); // revoking right away can lose the file name
+  }
+
+  exportBtn.addEventListener('click', () => {
+    if (Object.keys(items).length === 0) { alert('ยังไม่มีข้อมูลให้ export'); return; }
+    const who = ensureCounterName();
+    if (!who) return;
+    downloadCsv(buildCsv(who));
   });
 
   emailBtn.addEventListener('click', () => {
     const keys = Object.keys(items);
     if (keys.length === 0) { alert('ยังไม่มีข้อมูลให้ส่ง'); return; }
+    const hadName = !!cfg.counter;
+    const who = ensureCounterName();
+    if (!who) return;
+    if (!hadName) { showToast('บันทึกชื่อแล้ว', 'กด 📧 ส่งอีเมล อีกครั้งเพื่อส่ง'); return; } // the name prompt uses up the tap needed for sharing
     sortMostRecentFirst(keys);
 
     const d = new Date();
     const dateStr = d.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
     const totalItems = keys.length;
     const totalPieces = keys.reduce((s,k)=>s+items[k].count,0);
-
-    let body = `สรุปผลนับสต๊อก QR - ${dateStr}\n`;
-    if (cfg.counter) body += `คนนับ: ${cfg.counter}\n`;
-    body += `จำนวนรายการ: ${totalItems} รายการ (${totalPieces} ชิ้น)\n`;
-    body += `--------------------------------\n`;
-    body += `Part No.\tQuantity Counted\tLast Scan Time\n`;
-    keys.forEach(k => {
-      const it = items[k];
-      body += `${k}\t${it.count}\t${it.lastTime}\n`;
-    });
-    body += `--------------------------------\n`;
-    body += `(หมายเหตุ: อีเมลนี้แนบไฟล์ CSV อัตโนมัติไม่ได้ ถ้าต้องการไฟล์ CSV แนบเพิ่ม กด "Export CSV" แล้วแนบเองก่อนส่ง)`;
-
-    const subject = `สรุปผลนับสต๊อก QR - ${dateStr}${cfg.counter ? ' - ' + cfg.counter : ''} (${totalItems} รายการ)`;
+    const subject = `สรุปผลนับสต๊อก QR - ${dateStr} - ${who} (${totalItems} รายการ)`;
     const to = emailInput.value.trim();
-    const mailto = 'mailto:' + to
-      + '?subject=' + encodeURIComponent(subject)
-      + '&body=' + encodeURIComponent(body);
+    const csv = buildCsv(who);
 
-    window.location.href = mailto;
+    let summary = `สรุปผลนับสต๊อก QR - ${dateStr}\n`;
+    summary += `คนนับ: ${who}\n`;
+    summary += `จำนวนรายการ: ${totalItems} รายการ (${totalPieces} ชิ้น)\n`;
+
+    // 1) Share sheet with the CSV attached (Gmail / Outlook / LINE ...). Recipients are copied
+    //    to the clipboard because share can't fill in "To".
+    let file = null;
+    try { file = new File([csv.text], csv.fname, { type: 'text/csv' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (to && navigator.clipboard) navigator.clipboard.writeText(to).catch(() => {});
+      navigator.share({ files: [file], title: subject, text: summary + (to ? `\nส่งถึง: ${to}` : '') })
+        .then(() => {})
+        .catch((err) => {
+          if (err && err.name === 'AbortError') return; // user closed the share sheet
+          mailtoFallback();
+        });
+      if (to) showToast('📋 คัดลอกอีเมลผู้รับแล้ว', 'เลือกแอปอีเมล แล้ววางในช่อง "ถึง"');
+      return;
+    }
+    mailtoFallback();
+
+    // 2) No file sharing (e.g. desktop browser): download the CSV and open an email with the list in the body.
+    function mailtoFallback(){
+      downloadCsv(csv);
+      const MAX_LINES = 150; // long mailto links get cut off by mail apps
+      let body = summary + `--------------------------------\n`;
+      body += `Part No.\tQuantity Counted\tLast Scan Time\n`;
+      keys.slice(0, MAX_LINES).forEach(k => { body += `${k}\t${items[k].count}\t${items[k].lastTime}\n`; });
+      if (keys.length > MAX_LINES) body += `... และอีก ${keys.length - MAX_LINES} รายการ (ดูในไฟล์ CSV)\n`;
+      body += `--------------------------------\n`;
+      body += `(แนบไฟล์ ${csv.fname} ที่เพิ่งดาวน์โหลดก่อนกดส่ง)`;
+      window.location.href = 'mailto:' + to
+        + '?subject=' + encodeURIComponent(subject)
+        + '&body=' + encodeURIComponent(body);
+    }
   });
 
   async function startCamera(){

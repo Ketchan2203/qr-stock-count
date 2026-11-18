@@ -130,6 +130,7 @@
   .manual-row input::placeholder { color: var(--text-muted); }
 
   .list-section { padding: 16px 16px 110px; }
+  .boss-link { display: block; text-align: center; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--primary-1); text-decoration: none; }
   .list-header {
     display: flex; justify-content: space-between; align-items: center;
     margin-bottom: 10px;
@@ -327,7 +328,7 @@
       <label for="setKey">รหัส (key)</label>
       <input type="text" id="setKey" placeholder="ได้จากหัวหน้า">
     </div>
-    <div class="set-note">ปกติไม่ต้องกรอกลิงก์และรหัสเอง — เปิดลิงก์ที่หัวหน้าส่งให้ครั้งเดียว แอปจะจำไว้<br>
+    <div class="set-note">ไม่ได้ใช้ Google Sheet: ใส่แค่ชื่อแล้วกดบันทึก (เว้นลิงก์และรหัสว่างไว้)<br>
       <span id="setPartsInfo"></span></div>
     <div class="qd-actions" style="margin-top:14px">
       <button class="btn-ghost" id="setCancel" type="button">ปิด</button>
@@ -375,6 +376,7 @@
   <div id="itemList">
     <div class="empty-state" id="emptyState">ยังไม่มีรายการที่สแกน</div>
   </div>
+  <a class="boss-link" href="compare.html">📊 สำหรับหัวหน้า: รวมไฟล์ CSV & เทียบยอดกับ Factorium →</a>
 </div>
 
 <div class="footer-bar">
@@ -705,19 +707,26 @@
   exportBtn.addEventListener('click', () => {
     const keys = Object.keys(items);
     if (keys.length === 0) { alert('ยังไม่มีข้อมูลให้ export'); return; }
-    let csv = 'Part No,Quantity Counted,First Scan Time,Last Scan Time\n';
+    const who = ensureCounterName();
+    if (!who) return;
+    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const exportedAt = new Date().toISOString();
+    // First 4 columns unchanged; Counter / Device ID / Exported At let the supervisor page merge files.
+    let csv = 'Part No,Quantity Counted,First Scan Time,Last Scan Time,Counter,Device ID,Exported At\n';
     keys.forEach(k => {
       const it = items[k];
-      csv += `"${k.replace(/"/g,'""')}",${it.count},"${it.firstTime}","${it.lastTime}"\n`;
+      csv += [q(k), it.count, q(it.firstTime), q(it.lastTime), q(who), q(cfg.deviceId), q(exportedAt)].join(',') + '\n';
     });
     const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const d = new Date();
-    const fname = 'stock_count_' + d.toISOString().slice(0,10) + '_' + d.getHours() + d.getMinutes() + '.csv';
+    const pad = (n) => String(n).padStart(2, '0');
+    const safeName = who.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+    const fname = 'stock_count_' + safeName + '_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
     a.href = url; a.download = fname;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 10000); // revoking right away can lose the file name
   });
 
   emailBtn.addEventListener('click', () => {
@@ -731,6 +740,7 @@
     const totalPieces = keys.reduce((s,k)=>s+items[k].count,0);
 
     let body = `สรุปผลนับสต๊อก QR - ${dateStr}\n`;
+    if (cfg.counter) body += `คนนับ: ${cfg.counter}\n`;
     body += `จำนวนรายการ: ${totalItems} รายการ (${totalPieces} ชิ้น)\n`;
     body += `--------------------------------\n`;
     body += `Part No.\tQuantity Counted\tLast Scan Time\n`;
@@ -741,7 +751,7 @@
     body += `--------------------------------\n`;
     body += `(หมายเหตุ: อีเมลนี้แนบไฟล์ CSV อัตโนมัติไม่ได้ ถ้าต้องการไฟล์ CSV แนบเพิ่ม กด "Export CSV" แล้วแนบเองก่อนส่ง)`;
 
-    const subject = `สรุปผลนับสต๊อก QR - ${dateStr} (${totalItems} รายการ)`;
+    const subject = `สรุปผลนับสต๊อก QR - ${dateStr}${cfg.counter ? ' - ' + cfg.counter : ''} (${totalItems} รายการ)`;
     const to = emailInput.value.trim();
     const mailto = 'mailto:' + to
       + '?subject=' + encodeURIComponent(subject)
@@ -913,6 +923,17 @@
   })();
 
   function isConnected(){ return !!(cfg.api && cfg.key); }
+
+  // Name goes into the CSV so the supervisor knows whose file it is.
+  function ensureCounterName(){
+    if (cfg.counter) return cfg.counter;
+    const n = (prompt('ใส่ชื่อคนนับ (จะใส่ไว้ในไฟล์ให้หัวหน้ารู้ว่าเป็นของใคร)') || '').trim();
+    if (!n) return '';
+    cfg.counter = n;
+    saveJSON(CFG_KEY, cfg);
+    updateSyncBar();
+    return n;
+  }
   function normKey(s){ return String(s || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
   function partsLoaded(){ return !!(partsCache && partsCache.map); }
   function partInfo(part){ return partsLoaded() ? partsCache.map[normKey(part)] || null : null; }
@@ -1003,8 +1024,8 @@
 
   function updateSyncBar(){
     if (!isConnected()) {
-      syncLine1.textContent = 'โหมดเครื่องเดียว';
-      syncLine2.textContent = 'ยังไม่เชื่อม Google Sheet — กด ⚙ เพื่อตั้งค่า';
+      syncLine1.textContent = '👤 ' + (cfg.counter || '(ยังไม่ใส่ชื่อ — กด ⚙)');
+      syncLine2.textContent = 'เก็บในเครื่องนี้ — นับเสร็จกด ⬇ Export CSV ส่งให้หัวหน้า';
       syncLine2.className = 'sync-line2';
       syncNowBtn.style.display = 'none';
       return;

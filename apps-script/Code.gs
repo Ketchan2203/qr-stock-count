@@ -349,7 +349,8 @@ function buildSummary_(session) {
     var cnt = c ? c.qty : '';
     var diff = c ? c.qty - sys : '';
     var status;
-    if (!c) { status = '⚠️ ยังไม่นับ'; stats.notCounted++; }
+    if (!c && sys === 0) { status = '✅ ตรง'; stats.match++; } // nothing in the system and nothing found
+    else if (!c) { status = '⚠️ ยังไม่นับ'; stats.notCounted++; }
     else if (diff === 0) { status = '✅ ตรง'; stats.match++; }
     else if (diff < 0) { status = '🔻 ขาด'; stats.short++; }
     else { status = '🔺 เกิน'; stats.over++; }

@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>รวมผล & เทียบยอด</title>
+<style>
+  :root {
+    --bg: #F5F6FB; --surface: #FFFFFF; --border: #E5E7F2;
+    --text: #1E1B4B; --text-muted: #6B7086;
+    --primary-1: #6C63FF; --primary-2: #8B7CFA;
+    --primary-grad: linear-gradient(135deg, var(--primary-1), var(--primary-2));
+    --teal: #06B6D4;
+    --ok: #16A34A; --ok-bg: #DCFCE7;
+    --short: #DC2626; --short-bg: #FEE2E2;
+    --over: #B45309; --over-bg: #FEF3C7;
+    --none: #4B5563; --none-bg: #F3F4F6;
+    --unk: #4338CA; --unk-bg: #E0E7FF;
+    --shadow-sm: 0 1px 3px rgba(30,27,75,0.06), 0 1px 2px rgba(30,27,75,0.04);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  h1 { font-size: 20px; margin: 0; background: var(--primary-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header a { color: var(--primary-1); font-size: 13.5px; font-weight: 700; text-decoration: none; }
+  .lead { color: var(--text-muted); font-size: 13px; margin: 0 0 14px; line-height: 1.5; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-sm); }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card .hint { font-size: 12.5px; color: var(--text-muted); margin: 0 0 12px; line-height: 1.5; }
+  .drop { border: 2px dashed #D4D1FF; border-radius: 14px; padding: 18px; text-align: center; color: var(--text-muted); font-size: 13.5px; cursor: pointer; background: #FAFAFF; }
+  .drop.over { border-color: var(--primary-1); background: #F1F0FF; }
+  .drop b { color: var(--primary-1); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+  label.f { font-size: 12px; color: var(--text-muted); display: block; }
+  select, input[type=number], input[type=search] {
+    width: 100%; margin-top: 4px; padding: 9px 10px; border-radius: 10px; border: 1.5px solid var(--border);
+    font-size: 14px; background: var(--surface); color: var(--text);
+  }
+  .info { font-size: 13px; margin-top: 10px; }
+  .info.ok { color: var(--ok); } .info.err { color: var(--short); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { background: #F4F4FB; font-weight: 700; position: sticky; top: 0; z-index: 1; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tbl-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--border); border-radius: 12px; }
+  .files td { vertical-align: middle; }
+  .muted { color: var(--text-muted); font-size: 12px; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .s-ok { background: var(--ok-bg); color: var(--ok); }
+  .s-short { background: var(--short-bg); color: var(--short); }
+  .s-over { background: var(--over-bg); color: var(--over); }
+  .s-none { background: var(--none-bg); color: var(--none); }
+  .s-unk { background: var(--unk-bg); color: var(--unk); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat { border-radius: 14px; padding: 12px; cursor: pointer; border: 2px solid transparent; }
+  .stat.active { border-color: currentColor; }
+  .stat .n { font-size: 24px; font-weight: 800; }
+  .stat .l { font-size: 12.5px; font-weight: 700; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .toolbar input { flex: 1; min-width: 180px; margin-top: 0; }
+  button { border: none; border-radius: 12px; padding: 10px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .btn-primary { background: var(--primary-grad); color: #fff; }
+  .btn-ghost { background: var(--surface); color: var(--text-muted); border: 1.5px solid var(--border); }
+  .diff-neg { color: var(--short); font-weight: 700; } .diff-pos { color: var(--over); font-weight: 700; }
+  .empty { text-align: center; color: var(--text-muted); padding: 30px; font-size: 13px; }
+  @media (max-width: 640px) { .hide-sm { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📊 รวมผล & เทียบยอด</h1>
+    <a href="./">← กลับหน้าสแกน</a>
+  </header>
+  <p class="lead">สำหรับหัวหน้า: รวมไฟล์ CSV จากมือถือของคนนับทุกคน แล้วเทียบกับยอดในระบบจาก Factorium<br>
+    ไฟล์ทั้งหมดถูกอ่านและคำนวณ<b>ในเครื่องนี้เท่านั้น</b> ไม่มีการส่งข้อมูลออกไปที่ไหน</p>
+
+  <div class="card">
+    <h2>1) ไฟล์ยอดในระบบ (Factorium)</h2>
+    <p class="hint">Excel (.xlsx / .xls) หรือ CSV ที่ export จาก Factorium</p>
+    <div class="drop" id="masterDrop">ลากไฟล์มาวาง หรือ <b>กดเลือกไฟล์</b></div>
+    <input type="file" id="masterFile" accept=".xlsx,.xls,.csv" hidden>
+    <div id="masterCfg" style="display:none">
+      <div class="grid">
+        <div id="sheetBox"><label class="f">ชีต<select id="selSheet"></select></label></div>
+        <div><label class="f">แถวหัวตาราง<input type="number" id="headerRow" min="1" value="1"></label></div>
+        <div><label class="f">คอลัมน์ Part No *<select id="colPart"></select></label></div>
+        <div><label class="f">คอลัมน์ ชื่อ/คำอธิบาย<select id="colDesc"></select></label></div>
+        <div><label class="f">คอลัมน์ ยอดในระบบ *<select id="colQty"></select></label></div>
+        <div><label class="f">คอลัมน์ Location<select id="colLoc"></select></label></div>
+      </div>
+    </div>
+    <div class="info" id="masterInfo"></div>
+  </div>
+
+  <div class="card">
+    <h2>2) ไฟล์นับจากมือถือ (CSV)</h2>
+    <p class="hint">ไฟล์ที่ได้จากปุ่ม "⬇ Export CSV" ในแอป เลือกได้หลายไฟล์พร้อมกัน<br>
+      ไฟล์แต่ละไฟล์เป็น<b>ยอดสะสม</b>ของมือถือเครื่องนั้น ถ้าเครื่องเดียวกัน export หลายครั้ง ระบบจะใช้ไฟล์ล่าสุดให้อัตโนมัติ</p>
+    <div class="drop" id="countDrop">ลากไฟล์ CSV มาวาง หรือ <b>กดเลือกไฟล์</b></div>
+    <input type="file" id="countFile" accept=".csv,text/csv" multiple hidden>
+    <div id="filesBox" style="display:none; margin-top:12px">
+      <div class="tbl-wrap" style="max-height:none">
+        <table class="files">
+          <thead><tr><th>รวม</th><th>คนนับ</th><th>ไฟล์</th><th class="hide-sm">Export เมื่อ</th><th class="num">รายการ</th><th class="num">ชิ้น</th><th></th></tr></thead>
+          <tbody id="filesBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="info" id="countInfo"></div>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none">
+    <h2>3) ผลเทียบยอด</h2>
+    <p class="hint" id="resultHint"></p>
+    <div class="stats" id="stats"></div>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="ค้นหา Part No / ชื่อ / Location / คนนับ">
+      <button class="btn-primary" id="dlXlsx">⬇ ดาวน์โหลด Excel</button>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Part No</th><th class="hide-sm">ชื่อ</th><th class="hide-sm">Location</th><th class="num">ยอดระบบ</th><th class="num">นับได้</th><th class="num">ต่าง</th><th>สถานะ</th><th class="hide-sm">คนนับ (จำนวน)</th></tr></thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+    </div>
+    <div class="muted" id="shownInfo" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script>
+(function(){
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const STATUS = {
+    short: { label: '🔻 ขาด', cls: 's-short', order: 0 },
+    over:  { label: '🔺 เกิน', cls: 's-over', order: 1 },
+    unk:   { label: '❓ ไม่มีใน Master', cls: 's-unk', order: 2 },
+    none:  { label: '⚠️ ยังไม่นับ', cls: 's-none', order: 3 },
+    ok:    { label: '✅ ตรง', cls: 's-ok', order: 4 }
+  };
+
+  let master = null;   // { sheets: {name: rows[][]}, sheetName }
+  let counts = [];     // [{ id, fileName, counter, deviceId, exportedAt(Date|null), items: {normKey: {part, qty}}, include }]
+  let results = [];
+  let filter = '';
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const normKey = (s) => String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toUpperCase();
+  const toNum = (v) => { if (typeof v === 'number') return v; const n = Number(String(v).replace(/[,\s]/g, '')); return isFinite(n) ? n : 0; };
+  const fmt = (n) => (n === '' || n == null) ? '' : Number(n).toLocaleString('en-US');
+
+  // ---------------------------------------------------------------- drop zones
+  function wireDrop(zone, input, onFiles){
+    zone.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => { if (input.files.length) onFiles([...input.files]); input.value = ''; });
+    ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.remove('over'); }));
+    zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); });
+  }
+  wireDrop($('masterDrop'), $('masterFile'), (files) => loadMaster(files[0]));
+  wireDrop($('countDrop'), $('countFile'), (files) => files.forEach(loadCountFile));
+
+  // ---------------------------------------------------------------- master (Factorium)
+  async function loadMaster(file){
+    try {
+      const buf = await file.arrayBuffer();
+      let wb;
+      if (/\.csv$/i.test(file.name)) {
+        wb = XLSX.read(new TextDecoder('utf-8').decode(buf).replace(/^﻿/, ''), { type: 'string', raw: true });
+      } else {
+        wb = XLSX.read(buf, { type: 'array' });
+      }
+      const sheets = {};
+      wb.SheetNames.forEach(n => {
+        sheets[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '', blankrows: false });
+      });
+      const first = wb.SheetNames.find(n => sheets[n].length > 1) || wb.SheetNames[0];
+      master = { fileName: file.name, sheets, sheetName: first };
+      $('selSheet').innerHTML = wb.SheetNames.map(n => `<option${n === first ? ' selected' : ''}>${esc(n)}</option>`).join('');
+      $('sheetBox').style.display = wb.SheetNames.length > 1 ? '' : 'none';
+      $('masterCfg').style.display = '';
+      autoHeader();
+      $('masterDrop').innerHTML = '📄 <b>' + esc(file.name) + '</b> — กดเพื่อเปลี่ยนไฟล์';
+    } catch (err) {
+      master = null;
+      setInfo('masterInfo', 'อ่านไฟล์ไม่ได้: ' + err.message, true);
+    }
+    compute();
+  }
+
+  const GUESS = {
+    part: [/^part\s*no/i, /part\s*(no|number|code)/i, /item\s*(code|no)/i, /material/i, /^part/i, /^code$/i, /รหัส/],
+    desc: [/desc/i, /name/i, /ชื่อ/, /รายละเอียด/],
+    qty:  [/on\s*hand/i, /balance/i, /stock/i, /qty|quantity/i, /คงเหลือ|จำนวน|ยอด/],
+    loc:  [/loc/i, /bin/i, /shelf/i, /rack/i, /ตำแหน่ง|ที่เก็บ/]
+  };
+  function guessCol(headers, pats){
+    for (const p of pats) { const i = headers.findIndex(h => p.test(h)); if (i >= 0) return i; }
+    return -1;
+  }
+  function sheetRows(){ return master ? master.sheets[master.sheetName] || [] : []; }
+
+  // header row = first of the top 30 rows that looks like a header (has a part-like column name), else first row with 2+ cells
+  function autoHeader(){
+    const rows = sheetRows();
+    let pick = -1;
+    for (let r = 0; r < Math.min(30, rows.length); r++) {
+      const h = rows[r].map(v => String(v).trim());
+      if (guessCol(h, GUESS.part) >= 0 && h.filter(Boolean).length >= 2) { pick = r; break; }
+    }
+    if (pick < 0) pick = Math.max(0, rows.findIndex(r => r.filter(v => String(v).trim()).length >= 2));
+    $('headerRow').value = pick + 1;
+    fillColumnSelects(true);
+  }
+
+  function fillColumnSelects(guess){
+    const rows = sheetRows();
+    const hr = Math.max(1, parseInt($('headerRow').value, 10) || 1) - 1;
+    const headers = (rows[hr] || []).map(v => String(v).trim());
+    const opts = (sel) => '<option value="-1">— ไม่ใช้ —</option>' + headers.map((h, i) =>
+      `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(h || ('คอลัมน์ ' + XLSX.utils.encode_col(i)))}</option>`).join('');
+    const cur = (id) => parseInt($(id).value, 10);
+    const pick = (id, key) => guess ? guessCol(headers, GUESS[key]) : (isNaN(cur(id)) ? -1 : cur(id));
+    const p = pick('colPart', 'part');
+    let q = pick('colQty', 'qty'); if (guess && q === p) q = -1;
+    let d = pick('colDesc', 'desc'); if (guess && (d === p || d === q)) d = -1;
+    let l = pick('colLoc', 'loc'); if (guess && [p, q, d].includes(l)) l = -1;
+    $('colPart').innerHTML = opts(p); $('colQty').innerHTML = opts(q);
+    $('colDesc').innerHTML = opts(d); $('colLoc').innerHTML = opts(l);
+  }
+
+  $('selSheet').addEventListener('change', () => { master.sheetName = $('selSheet').value; autoHeader(); compute(); });
+  $('headerRow').addEventListener('change', () => { fillColumnSelects(true); compute(); });
+  ['colPart', 'colDesc', 'colQty', 'colLoc'].forEach(id => $(id).addEventListener('change', compute));
+
+  /** -> { byKey: {k: {part, desc, loc, qty}}, rows } or null with message */
+  function readMaster(){
+    if (!master) return null;
+    const rows = sheetRows();
+    const hr = Math.max(1, parseInt($('headerRow').value, 10) || 1) - 1;
+    const iP = +$('colPart').value, iD = +$('colDesc').value, iQ = +$('colQty').value, iL = +$('colLoc').value;
+    if (iP < 0) { setInfo('masterInfo', 'กรุณาเลือกคอลัมน์ Part No', true); return null; }
+    if (iQ < 0) { setInfo('masterInfo', 'กรุณาเลือกคอลัมน์ ยอดในระบบ', true); return null; }
+    const byKey = {};
+    let n = 0;
+    for (let r = hr + 1; r < rows.length; r++) {
+      const part = String(rows[r][iP] == null ? '' : rows[r][iP]).trim();
+      const k = normKey(part);
+      if (!k) continue;
+      n++;
+      const qty = toNum(rows[r][iQ]);
+      const loc = iL >= 0 ? String(rows[r][iL]).trim() : '';
+      const ex = byKey[k];
+      if (ex) {
+        ex.qty += qty;
+        if (loc && !ex.locs.includes(loc)) ex.locs.push(loc);
+      } else {
+        byKey[k] = { part, desc: iD >= 0 ? String(rows[r][iD]).trim() : '', locs: loc ? [loc] : [], qty };
+      }
+    }
+    const uniq = Object.keys(byKey).length;
+    setInfo('masterInfo', `✔ อ่านได้ ${uniq.toLocaleString()} Part` + (n !== uniq ? ` (จาก ${n.toLocaleString()} แถว — Part ซ้ำหลายแถวรวมยอดให้แล้ว)` : ''), false);
+    return byKey;
+  }
+
+  // ---------------------------------------------------------------- count CSVs
+  function parseCSV(text){
+    const rows = []; let row = []; let f = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+        else f += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(f); f = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(f); f = ''; if (row.some(v => v !== '')) rows.push(row); row = [];
+      } else f += c;
+    }
+    row.push(f); if (row.some(v => v !== '')) rows.push(row);
+    return rows;
+  }
+
+  async function loadCountFile(file){
+    try {
+      const text = (await file.text()).replace(/^﻿/, '');
+      const rows = parseCSV(text);
+      if (!rows.length) throw new Error('ไฟล์ว่าง');
+      const h = rows[0].map(v => v.trim().toLowerCase());
+      const col = (...names) => h.findIndex(x => names.includes(x));
+      const iP = col('part no', 'part no.', 'partno', 'part');
+      const iQ = col('quantity counted', 'qty', 'quantity', 'จำนวน');
+      if (iP < 0 || iQ < 0) throw new Error('ไม่ใช่ไฟล์จากแอปนับสต๊อก (ไม่พบคอลัมน์ Part No / Quantity Counted)');
+      const iC = col('counter', 'คนนับ'), iDev = col('device id'), iExp = col('exported at');
+      const items = {};
+      let counter = '', deviceId = '', exportedAt = null;
+      rows.slice(1).forEach(r => {
+        const part = String(r[iP] || '').trim(); const k = normKey(part);
+        if (!k) return;
+        const qty = toNum(r[iQ]);
+        if (items[k]) items[k].qty += qty; else items[k] = { part, qty };
+        if (iC >= 0 && r[iC]) counter = r[iC].trim();
+        if (iDev >= 0 && r[iDev]) deviceId = r[iDev].trim();
+        if (iExp >= 0 && r[iExp]) { const d = new Date(r[iExp]); if (!isNaN(d)) exportedAt = d; }
+      });
+      if (!counter) counter = file.name.replace(/\.csv$/i, '');
+      if (!exportedAt && file.lastModified) exportedAt = new Date(file.lastModified);
+      // same file twice -> replace
+      counts = counts.filter(c => !(c.fileName === file.name && c.size === file.size));
+      counts.push({ id: Math.random().toString(36).slice(2), fileName: file.name, size: file.size, counter, deviceId, exportedAt, items, include: true });
+      autoIncludeLatestPerDevice();
+      setInfo('countInfo', '', false);
+    } catch (err) {
+      setInfo('countInfo', '✖ ' + file.name + ': ' + err.message, true);
+    }
+    renderFiles();
+    compute();
+  }
+
+  // Each export is a running total for that phone, so only the newest file per device should count.
+  function autoIncludeLatestPerDevice(){
+    const latest = {};
+    counts.forEach(c => {
+      if (!c.deviceId) return;
+      const cur = latest[c.deviceId];
+      if (!cur || (c.exportedAt || 0) > (cur.exportedAt || 0)) latest[c.deviceId] = c;
+    });
+    counts.forEach(c => { c.older = !!(c.deviceId && latest[c.deviceId] !== c); if (c.older) c.include = false; });
+  }
+
+  function renderFiles(){
+    $('filesBox').style.display = counts.length ? '' : 'none';
+    $('filesBody').innerHTML = counts
+      .slice().sort((a, b) => a.counter.localeCompare(b.counter) || (a.exportedAt || 0) - (b.exportedAt || 0))
+      .map(c => {
+        const keys = Object.keys(c.items);
+        const pcs = keys.reduce((s, k) => s + c.items[k].qty, 0);
+        return `<tr>
+          <td><input type="checkbox" data-id="${c.id}" ${c.include ? 'checked' : ''}></td>
+          <td><b>${esc(c.counter)}</b>${c.older ? '<div class="muted">ไฟล์เก่าของเครื่องเดียวกัน (ไฟล์ล่าสุดมียอดสะสมแล้ว)</div>' : ''}</td>
+          <td class="muted">${esc(c.fileName)}</td>
+          <td class="hide-sm muted">${c.exportedAt ? esc(c.exportedAt.toLocaleString('th-TH')) : ''}</td>
+          <td class="num">${keys.length.toLocaleString()}</td>
+          <td class="num">${pcs.toLocaleString()}</td>
+          <td><button class="btn-ghost" data-del="${c.id}" style="padding:4px 9px">✕</button></td>
+        </tr>`;
+      }).join('');
+  }
+  $('filesBody').addEventListener('change', e => {
+    const id = e.target.getAttribute('data-id'); if (!id) return;
+    const c = counts.find(x => x.id === id); if (c) c.include = e.target.checked;
+    compute();
+  });
+  $('filesBody').addEventListener('click', e => {
+    const id = e.target.getAttribute('data-del'); if (!id) return;
+    counts = counts.filter(x => x.id !== id);
+    autoIncludeLatestPerDevice(); renderFiles(); compute();
+  });
+
+  // ---------------------------------------------------------------- compare
+  function compute(){
+    const m = readMaster();
+    const used = counts.filter(c => c.include);
+    if (!m || !used.length) {
+      $('resultCard').style.display = 'none';
+      if (master && m && !counts.length) setInfo('countInfo', 'ใส่ไฟล์ CSV จากมือถืออย่างน้อย 1 ไฟล์', false);
+      return;
+    }
+    const counted = {};
+    used.forEach(c => Object.keys(c.items).forEach(k => {
+      const it = c.items[k];
+      const x = counted[k] || (counted[k] = { part: it.part, qty: 0, by: {} });
+      x.qty += it.qty;
+      x.by[c.counter] = (x.by[c.counter] || 0) + it.qty;
+    }));
+    const byText = (by) => Object.keys(by).map(n => `${n} (${by[n].toLocaleString()})`).join(', ');
+    results = [];
+    Object.keys(m).forEach(k => {
+      const r = m[k], c = counted[k];
+      let st = 'none', cnt = '', diff = '';
+      if (c) { cnt = c.qty; diff = c.qty - r.qty; st = diff === 0 ? 'ok' : diff < 0 ? 'short' : 'over'; }
+      else if (r.qty === 0) st = 'ok'; // nothing in the system and nothing found
+      results.push({ part: r.part, desc: r.desc, loc: r.locs.join(', '), sys: r.qty, cnt, diff, st, by: c ? byText(c.by) : '' });
+    });
+    Object.keys(counted).forEach(k => {
+      if (m[k]) return;
+      const c = counted[k];
+      results.push({ part: c.part, desc: '', loc: '', sys: '', cnt: c.qty, diff: '', st: 'unk', by: byText(c.by) });
+    });
+    results.sort((a, b) => STATUS[a.st].order - STATUS[b.st].order
+      || (a.st === 'short' || a.st === 'over' ? Math.abs(b.diff) - Math.abs(a.diff) : 0)
+      || String(a.part).localeCompare(String(b.part)));
+
+    const n = { ok: 0, short: 0, over: 0, none: 0, unk: 0 };
+    results.forEach(r => n[r.st]++);
+    const masterN = Object.keys(m).length;
+    const countedN = masterN - n.none;
+    $('resultHint').textContent = `ใช้ไฟล์นับ ${used.length} ไฟล์ (${[...new Set(used.map(c => c.counter))].join(', ')}) — นับแล้ว ${countedN.toLocaleString()} / ${masterN.toLocaleString()} Part (${masterN ? Math.round(countedN * 100 / masterN) : 0}%)`;
+    $('stats').innerHTML = ['short', 'over', 'unk', 'none', 'ok'].map(s =>
+      `<div class="stat ${STATUS[s].cls}${filter === s ? ' active' : ''}" data-st="${s}"><div class="n">${n[s].toLocaleString()}</div><div class="l">${STATUS[s].label}</div></div>`
+    ).join('');
+    $('resultCard').style.display = '';
+    renderResults();
+  }
+
+  function renderResults(){
+    const q = $('search').value.trim().toLowerCase();
+    const rows = results.filter(r => (!filter || r.st === filter) &&
+      (!q || [r.part, r.desc, r.loc, r.by].some(v => String(v).toLowerCase().includes(q))));
+    const LIMIT = 2000;
+    $('resultBody').innerHTML = rows.length ? rows.slice(0, LIMIT).map(r => `<tr>
+      <td><b>${esc(r.part)}</b></td>
+      <td class="hide-sm">${esc(r.desc)}</td>
+      <td class="hide-sm">${esc(r.loc)}</td>
+      <td class="num">${fmt(r.sys)}</td>
+      <td class="num">${fmt(r.cnt)}</td>
+      <td class="num ${r.diff < 0 ? 'diff-neg' : r.diff > 0 ? 'diff-pos' : ''}">${r.diff === '' ? '' : (r.diff > 0 ? '+' : '') + fmt(r.diff)}</td>
+      <td><span class="tag ${STATUS[r.st].cls}">${STATUS[r.st].label}</span></td>
+      <td class="hide-sm muted">${esc(r.by)}</td>
+    </tr>`).join('') : '<tr><td colspan="8" class="empty">ไม่มีรายการ</td></tr>';
+    $('shownInfo').textContent = `แสดง ${Math.min(rows.length, LIMIT).toLocaleString()} จาก ${rows.length.toLocaleString()} รายการ` +
+      (rows.length > LIMIT ? ' — ดูทั้งหมดในไฟล์ Excel' : '') + (filter ? ' (กดกล่องสถานะอีกครั้งเพื่อดูทั้งหมด)' : '');
+  }
+  $('stats').addEventListener('click', e => {
+    const s = e.target.closest('.stat'); if (!s) return;
+    filter = filter === s.dataset.st ? '' : s.dataset.st;
+    compute();
+  });
+  $('search').addEventListener('input', renderResults);
+
+  // ---------------------------------------------------------------- export
+  $('dlXlsx').addEventListener('click', () => {
+    const d = new Date();
+    const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const used = counts.filter(c => c.include);
+    const n = { ok: 0, short: 0, over: 0, none: 0, unk: 0 };
+    results.forEach(r => n[r.st]++);
+    const head = ['Part No', 'ชื่อ/คำอธิบาย', 'Location', 'ยอดระบบ', 'นับได้', 'ต่าง', 'สถานะ', 'คนนับ (จำนวน)'];
+    const aoa = [
+      ['สรุปผลนับสต๊อก', d.toLocaleString('th-TH')],
+      ['ไฟล์ยอดในระบบ', master.fileName],
+      ['ไฟล์นับ', used.map(c => c.counter + ' (' + c.fileName + ')').join(', ')],
+      ['สรุป', `ตรง ${n.ok} | ขาด ${n.short} | เกิน ${n.over} | ยังไม่นับ ${n.none} | ไม่มีใน Master ${n.unk}`],
+      [],
+      head
+    ].concat(results.map(r => [r.part, r.desc, r.loc, r.sys, r.cnt, r.diff, STATUS[r.st].label, r.by]));
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 28 }, { wch: 36 }, { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 8 }, { wch: 16 }, { wch: 30 }];
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 5, c: 0 }, e: { r: 5 + results.length, c: head.length - 1 } }) };
+
+    const detail = [['คนนับ', 'ไฟล์', 'Part No', 'จำนวน']];
+    used.forEach(c => Object.keys(c.items).forEach(k => detail.push([c.counter, c.fileName, c.items[k].part, c.items[k].qty])));
+    const ws2 = XLSX.utils.aoa_to_sheet(detail);
+    ws2['!cols'] = [{ wch: 16 }, { wch: 34 }, { wch: 28 }, { wch: 8 }];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Summary');
+    XLSX.utils.book_append_sheet(wb, ws2, 'รายละเอียดคนนับ');
+    XLSX.writeFile(wb, 'stock_compare_' + stamp + '.xlsx');
+  });
+
+  function setInfo(id, text, isErr){
+    const el = $(id); el.textContent = text; el.className = 'info' + (text ? (isErr ? ' err' : ' ok') : '');
+  }
+})();
+</script>
+</body>
+</html>

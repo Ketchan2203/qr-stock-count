@@ -184,6 +184,7 @@
     display: flex; gap: 10px;
     z-index: 30;
   }
+  .footer-bar button { font-size: 13px; padding: 12px 8px; white-space: nowrap; }
   .beep-flash { display: none; }
 
   .toast {
@@ -382,6 +383,7 @@
 <div class="footer-bar">
   <button class="btn-ghost" id="clearBtn">🗑 ล้างทั้งหมด</button>
   <button class="btn-secondary" id="exportBtn" style="flex:1">⬇ Export CSV</button>
+  <button class="btn-secondary" id="shareBtn" style="flex:1; display:none">📤 แชร์ไฟล์</button>
 </div>
 
 <script>
@@ -738,58 +740,65 @@
     downloadCsv(buildCsv(who));
   });
 
+  function mailSummary(who){
+    const keys = Object.keys(items);
+    const d = new Date();
+    const dateStr = d.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+    const totalPieces = keys.reduce((s,k)=>s+items[k].count,0);
+    let text = `สรุปผลนับสต๊อก QR - ${dateStr}\n`;
+    if (who) text += `คนนับ: ${who}\n`;
+    text += `จำนวนรายการ: ${keys.length} รายการ (${totalPieces} ชิ้น)\n`;
+    const subject = `สรุปผลนับสต๊อก QR - ${dateStr}${who ? ' - ' + who : ''} (${keys.length} รายการ)`;
+    return { text, subject };
+  }
+
+  // 📧 Email: opens the mail app with recipients, subject and the list (as before).
+  // mailto can't attach files — use ⬇ Export CSV or 📤 แชร์ไฟล์ for the file.
   emailBtn.addEventListener('click', () => {
     const keys = Object.keys(items);
     if (keys.length === 0) { alert('ยังไม่มีข้อมูลให้ส่ง'); return; }
+    sortMostRecentFirst(keys);
+    const m = mailSummary(cfg.counter || '');
+    const MAX_LINES = 150; // very long mailto links get cut off by mail apps
+    let body = m.text;
+    body += `--------------------------------\n`;
+    body += `Part No.\tQuantity Counted\tLast Scan Time\n`;
+    keys.slice(0, MAX_LINES).forEach(k => { body += `${k}\t${items[k].count}\t${items[k].lastTime}\n`; });
+    if (keys.length > MAX_LINES) body += `... และอีก ${keys.length - MAX_LINES} รายการ (ดูในไฟล์ CSV)\n`;
+    body += `--------------------------------\n`;
+    body += `(หมายเหตุ: อีเมลนี้แนบไฟล์ CSV อัตโนมัติไม่ได้ ถ้าต้องการไฟล์ CSV กด "Export CSV" แล้วแนบเองก่อนส่ง หรือใช้ปุ่ม "แชร์ไฟล์")`;
+    window.location.href = 'mailto:' + emailInput.value.trim()
+      + '?subject=' + encodeURIComponent(m.subject)
+      + '&body=' + encodeURIComponent(body);
+  });
+
+  // 📤 Share file: phone share sheet with the CSV attached (Gmail / Outlook / LINE ...).
+  // Shown only where the browser can share files.
+  const shareBtn = document.getElementById('shareBtn');
+  function canShareFiles(){
+    try {
+      return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] }));
+    } catch (e) { return false; }
+  }
+  if (canShareFiles()) shareBtn.style.display = '';
+  shareBtn.addEventListener('click', () => {
+    if (Object.keys(items).length === 0) { alert('ยังไม่มีข้อมูลให้ส่ง'); return; }
     const hadName = !!cfg.counter;
     const who = ensureCounterName();
     if (!who) return;
-    if (!hadName) { showToast('บันทึกชื่อแล้ว', 'กด 📧 ส่งอีเมล อีกครั้งเพื่อส่ง'); return; } // the name prompt uses up the tap needed for sharing
-    sortMostRecentFirst(keys);
-
-    const d = new Date();
-    const dateStr = d.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
-    const totalItems = keys.length;
-    const totalPieces = keys.reduce((s,k)=>s+items[k].count,0);
-    const subject = `สรุปผลนับสต๊อก QR - ${dateStr} - ${who} (${totalItems} รายการ)`;
-    const to = emailInput.value.trim();
+    if (!hadName) { showToast('บันทึกชื่อแล้ว', 'กด 📤 แชร์ไฟล์ อีกครั้ง'); return; } // the name prompt uses up the tap needed for sharing
     const csv = buildCsv(who);
-
-    let summary = `สรุปผลนับสต๊อก QR - ${dateStr}\n`;
-    summary += `คนนับ: ${who}\n`;
-    summary += `จำนวนรายการ: ${totalItems} รายการ (${totalPieces} ชิ้น)\n`;
-
-    // 1) Share sheet with the CSV attached (Gmail / Outlook / LINE ...). Recipients are copied
-    //    to the clipboard because share can't fill in "To".
-    let file = null;
-    try { file = new File([csv.text], csv.fname, { type: 'text/csv' }); } catch (e) {}
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      if (to && navigator.clipboard) navigator.clipboard.writeText(to).catch(() => {});
-      navigator.share({ files: [file], title: subject, text: summary + (to ? `\nส่งถึง: ${to}` : '') })
-        .then(() => {})
-        .catch((err) => {
-          if (err && err.name === 'AbortError') return; // user closed the share sheet
-          mailtoFallback();
-        });
-      if (to) showToast('📋 คัดลอกอีเมลผู้รับแล้ว', 'เลือกแอปอีเมล แล้ววางในช่อง "ถึง"');
-      return;
-    }
-    mailtoFallback();
-
-    // 2) No file sharing (e.g. desktop browser): download the CSV and open an email with the list in the body.
-    function mailtoFallback(){
-      downloadCsv(csv);
-      const MAX_LINES = 150; // long mailto links get cut off by mail apps
-      let body = summary + `--------------------------------\n`;
-      body += `Part No.\tQuantity Counted\tLast Scan Time\n`;
-      keys.slice(0, MAX_LINES).forEach(k => { body += `${k}\t${items[k].count}\t${items[k].lastTime}\n`; });
-      if (keys.length > MAX_LINES) body += `... และอีก ${keys.length - MAX_LINES} รายการ (ดูในไฟล์ CSV)\n`;
-      body += `--------------------------------\n`;
-      body += `(แนบไฟล์ ${csv.fname} ที่เพิ่งดาวน์โหลดก่อนกดส่ง)`;
-      window.location.href = 'mailto:' + to
-        + '?subject=' + encodeURIComponent(subject)
-        + '&body=' + encodeURIComponent(body);
-    }
+    const m = mailSummary(who);
+    const to = emailInput.value.trim();
+    const file = new File([csv.text], csv.fname, { type: 'text/csv' });
+    // share can't fill in "To", so put the recipients on the clipboard
+    if (to && navigator.clipboard) navigator.clipboard.writeText(to).catch(() => {});
+    navigator.share({ files: [file], title: m.subject, text: m.text + (to ? `\nส่งถึง: ${to}` : '') })
+      .catch((err) => {
+        if (err && err.name === 'AbortError') return; // closed the share sheet
+        showToast('แชร์ไม่สำเร็จ', 'ใช้ปุ่ม ⬇ Export CSV แล้วแนบไฟล์เองแทน', true);
+      });
+    if (to) showToast('📋 คัดลอกอีเมลผู้รับแล้ว', 'ถ้าเลือกแอปอีเมล ให้วางในช่อง "ถึง"');
   });
 
   async function startCamera(){
@@ -1057,7 +1066,7 @@
   function updateSyncBar(){
     if (!isConnected()) {
       syncLine1.textContent = '👤 ' + (cfg.counter || '(ยังไม่ใส่ชื่อ — กด ⚙)');
-      syncLine2.textContent = 'เก็บในเครื่องนี้ — นับเสร็จกด ⬇ Export CSV ส่งให้หัวหน้า';
+      syncLine2.textContent = 'เก็บในเครื่องนี้ — นับเสร็จส่งไฟล์ CSV ให้หัวหน้า';
       syncLine2.className = 'sync-line2';
       syncNowBtn.style.display = 'none';
       return;

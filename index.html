@@ -129,7 +129,7 @@
   }
   .manual-row input::placeholder { color: var(--text-muted); }
 
-  .list-section { padding: 16px 16px 110px; }
+  .list-section { padding: 16px 16px 96px; }
   .boss-link { display: block; text-align: center; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--primary-1); text-decoration: none; }
   .list-header {
     display: flex; justify-content: space-between; align-items: center;
@@ -176,14 +176,8 @@
 
   .empty-state { text-align: center; padding: 44px 16px; color: var(--text-muted); font-size: 13px; }
 
-  .footer-bar {
-    position: fixed; bottom: 0; left: 0; right: 0;
-    background: var(--surface); border-top: 1px solid var(--border);
-    box-shadow: 0 -4px 16px rgba(30,27,75,0.06);
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-    display: flex; gap: 10px;
-    z-index: 30;
-  }
+  /* in the page flow (not fixed): a fixed bottom bar gets covered by the host's corner badge */
+  .footer-bar { padding: 10px 16px 0; display: flex; gap: 10px; }
   .footer-bar button { font-size: 13px; padding: 12px 8px; white-space: nowrap; }
   .beep-flash { display: none; }
 
@@ -369,6 +363,12 @@
   <button class="btn-secondary" id="emailBtn" style="flex:0 0 auto; padding:10px 14px;">📧 ส่งอีเมล</button>
 </div>
 
+<div class="footer-bar">
+  <button class="btn-ghost" id="clearBtn">🗑 ล้างทั้งหมด</button>
+  <button class="btn-secondary" id="exportBtn" style="flex:1">⬇ Export CSV</button>
+  <button class="btn-secondary" id="shareBtn" style="flex:1; display:none">📤 แชร์ไฟล์</button>
+</div>
+
 <div class="list-section">
   <div class="list-header">
     <h2>รายการที่นับแล้ว</h2>
@@ -378,12 +378,6 @@
     <div class="empty-state" id="emptyState">ยังไม่มีรายการที่สแกน</div>
   </div>
   <a class="boss-link" href="compare.html">📊 สำหรับหัวหน้า: รวมไฟล์ CSV & เทียบยอดกับ Factorium →</a>
-</div>
-
-<div class="footer-bar">
-  <button class="btn-ghost" id="clearBtn">🗑 ล้างทั้งหมด</button>
-  <button class="btn-secondary" id="exportBtn" style="flex:1">⬇ Export CSV</button>
-  <button class="btn-secondary" id="shareBtn" style="flex:1; display:none">📤 แชร์ไฟล์</button>
 </div>
 
 <script>

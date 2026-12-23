@@ -129,7 +129,8 @@
   }
   .manual-row input::placeholder { color: var(--text-muted); }
 
-  .list-section { padding: 16px 16px 110px; }
+  .list-section { padding: 16px 16px 96px; }
+  .boss-link { display: block; text-align: center; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--primary-1); text-decoration: none; }
   .list-header {
     display: flex; justify-content: space-between; align-items: center;
     margin-bottom: 10px;
@@ -175,14 +176,9 @@
 
   .empty-state { text-align: center; padding: 44px 16px; color: var(--text-muted); font-size: 13px; }
 
-  .footer-bar {
-    position: fixed; bottom: 0; left: 0; right: 0;
-    background: var(--surface); border-top: 1px solid var(--border);
-    box-shadow: 0 -4px 16px rgba(30,27,75,0.06);
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-    display: flex; gap: 10px;
-    z-index: 30;
-  }
+  /* in the page flow (not fixed): a fixed bottom bar gets covered by the host's corner badge */
+  .footer-bar { padding: 10px 16px 0; display: flex; gap: 10px; }
+  .footer-bar button { font-size: 13px; padding: 12px 8px; white-space: nowrap; }
   .beep-flash { display: none; }
 
   .toast {
@@ -327,7 +323,7 @@
       <label for="setKey">รหัส (key)</label>
       <input type="text" id="setKey" placeholder="ได้จากหัวหน้า">
     </div>
-    <div class="set-note">ปกติไม่ต้องกรอกลิงก์และรหัสเอง — เปิดลิงก์ที่หัวหน้าส่งให้ครั้งเดียว แอปจะจำไว้<br>
+    <div class="set-note">ไม่ได้ใช้ Google Sheet: ใส่แค่ชื่อแล้วกดบันทึก (เว้นลิงก์และรหัสว่างไว้)<br>
       <span id="setPartsInfo"></span></div>
     <div class="qd-actions" style="margin-top:14px">
       <button class="btn-ghost" id="setCancel" type="button">ปิด</button>
@@ -367,6 +363,12 @@
   <button class="btn-secondary" id="emailBtn" style="flex:0 0 auto; padding:10px 14px;">📧 ส่งอีเมล</button>
 </div>
 
+<div class="footer-bar">
+  <button class="btn-ghost" id="clearBtn">🗑 ล้างทั้งหมด</button>
+  <button class="btn-secondary" id="exportBtn" style="flex:1">⬇ Export CSV</button>
+  <button class="btn-secondary" id="shareBtn" style="flex:1; display:none">📤 แชร์ไฟล์</button>
+</div>
+
 <div class="list-section">
   <div class="list-header">
     <h2>รายการที่นับแล้ว</h2>
@@ -375,11 +377,7 @@
   <div id="itemList">
     <div class="empty-state" id="emptyState">ยังไม่มีรายการที่สแกน</div>
   </div>
-</div>
-
-<div class="footer-bar">
-  <button class="btn-ghost" id="clearBtn">🗑 ล้างทั้งหมด</button>
-  <button class="btn-secondary" id="exportBtn" style="flex:1">⬇ Export CSV</button>
+  <a class="boss-link" href="compare.html">📊 สำหรับหัวหน้า: รวมไฟล์ CSV & เทียบยอดกับ Factorium →</a>
 </div>
 
 <script>
@@ -702,52 +700,99 @@
     }
   });
 
-  exportBtn.addEventListener('click', () => {
+  // CSV of this phone's list. First 4 columns unchanged; Counter / Device ID / Exported At
+  // let the supervisor page merge files from several phones.
+  function buildCsv(who){
     const keys = Object.keys(items);
-    if (keys.length === 0) { alert('ยังไม่มีข้อมูลให้ export'); return; }
-    let csv = 'Part No,Quantity Counted,First Scan Time,Last Scan Time\n';
+    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const exportedAt = new Date().toISOString();
+    let csv = 'Part No,Quantity Counted,First Scan Time,Last Scan Time,Counter,Device ID,Exported At\n';
     keys.forEach(k => {
       const it = items[k];
-      csv += `"${k.replace(/"/g,'""')}",${it.count},"${it.firstTime}","${it.lastTime}"\n`;
+      csv += [q(k), it.count, q(it.firstTime), q(it.lastTime), q(who), q(cfg.deviceId), q(exportedAt)].join(',') + '\n';
     });
-    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const safeName = who.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+    const fname = 'stock_count_' + safeName + '_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+    return { text: '﻿' + csv, fname: fname };
+  }
+
+  function downloadCsv(c){
+    const blob = new Blob([c.text], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const d = new Date();
-    const fname = 'stock_count_' + d.toISOString().slice(0,10) + '_' + d.getHours() + d.getMinutes() + '.csv';
-    a.href = url; a.download = fname;
+    a.href = url; a.download = c.fname;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 10000); // revoking right away can lose the file name
+  }
+
+  exportBtn.addEventListener('click', () => {
+    if (Object.keys(items).length === 0) { alert('ยังไม่มีข้อมูลให้ export'); return; }
+    const who = ensureCounterName();
+    if (!who) return;
+    downloadCsv(buildCsv(who));
   });
 
+  function mailSummary(who){
+    const keys = Object.keys(items);
+    const d = new Date();
+    const dateStr = d.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+    const totalPieces = keys.reduce((s,k)=>s+items[k].count,0);
+    let text = `สรุปผลนับสต๊อก QR - ${dateStr}\n`;
+    if (who) text += `คนนับ: ${who}\n`;
+    text += `จำนวนรายการ: ${keys.length} รายการ (${totalPieces} ชิ้น)\n`;
+    const subject = `สรุปผลนับสต๊อก QR - ${dateStr}${who ? ' - ' + who : ''} (${keys.length} รายการ)`;
+    return { text, subject };
+  }
+
+  // 📧 Email: opens the mail app with recipients, subject and the list (as before).
+  // mailto can't attach files — use ⬇ Export CSV or 📤 แชร์ไฟล์ for the file.
   emailBtn.addEventListener('click', () => {
     const keys = Object.keys(items);
     if (keys.length === 0) { alert('ยังไม่มีข้อมูลให้ส่ง'); return; }
     sortMostRecentFirst(keys);
-
-    const d = new Date();
-    const dateStr = d.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
-    const totalItems = keys.length;
-    const totalPieces = keys.reduce((s,k)=>s+items[k].count,0);
-
-    let body = `สรุปผลนับสต๊อก QR - ${dateStr}\n`;
-    body += `จำนวนรายการ: ${totalItems} รายการ (${totalPieces} ชิ้น)\n`;
+    const m = mailSummary(cfg.counter || '');
+    const MAX_LINES = 150; // very long mailto links get cut off by mail apps
+    let body = m.text;
     body += `--------------------------------\n`;
     body += `Part No.\tQuantity Counted\tLast Scan Time\n`;
-    keys.forEach(k => {
-      const it = items[k];
-      body += `${k}\t${it.count}\t${it.lastTime}\n`;
-    });
+    keys.slice(0, MAX_LINES).forEach(k => { body += `${k}\t${items[k].count}\t${items[k].lastTime}\n`; });
+    if (keys.length > MAX_LINES) body += `... และอีก ${keys.length - MAX_LINES} รายการ (ดูในไฟล์ CSV)\n`;
     body += `--------------------------------\n`;
-    body += `(หมายเหตุ: อีเมลนี้แนบไฟล์ CSV อัตโนมัติไม่ได้ ถ้าต้องการไฟล์ CSV แนบเพิ่ม กด "Export CSV" แล้วแนบเองก่อนส่ง)`;
-
-    const subject = `สรุปผลนับสต๊อก QR - ${dateStr} (${totalItems} รายการ)`;
-    const to = emailInput.value.trim();
-    const mailto = 'mailto:' + to
-      + '?subject=' + encodeURIComponent(subject)
+    body += `(หมายเหตุ: อีเมลนี้แนบไฟล์ CSV อัตโนมัติไม่ได้ ถ้าต้องการไฟล์ CSV กด "Export CSV" แล้วแนบเองก่อนส่ง หรือใช้ปุ่ม "แชร์ไฟล์")`;
+    window.location.href = 'mailto:' + emailInput.value.trim()
+      + '?subject=' + encodeURIComponent(m.subject)
       + '&body=' + encodeURIComponent(body);
+  });
 
-    window.location.href = mailto;
+  // 📤 Share file: phone share sheet with the CSV attached (Gmail / Outlook / LINE ...).
+  // Shown only where the browser can share files.
+  const shareBtn = document.getElementById('shareBtn');
+  function canShareFiles(){
+    try {
+      return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] }));
+    } catch (e) { return false; }
+  }
+  if (canShareFiles()) shareBtn.style.display = '';
+  shareBtn.addEventListener('click', () => {
+    if (Object.keys(items).length === 0) { alert('ยังไม่มีข้อมูลให้ส่ง'); return; }
+    const hadName = !!cfg.counter;
+    const who = ensureCounterName();
+    if (!who) return;
+    if (!hadName) { showToast('บันทึกชื่อแล้ว', 'กด 📤 แชร์ไฟล์ อีกครั้ง'); return; } // the name prompt uses up the tap needed for sharing
+    const csv = buildCsv(who);
+    const m = mailSummary(who);
+    const to = emailInput.value.trim();
+    const file = new File([csv.text], csv.fname, { type: 'text/csv' });
+    // share can't fill in "To", so put the recipients on the clipboard
+    if (to && navigator.clipboard) navigator.clipboard.writeText(to).catch(() => {});
+    navigator.share({ files: [file], title: m.subject, text: m.text + (to ? `\nส่งถึง: ${to}` : '') })
+      .catch((err) => {
+        if (err && err.name === 'AbortError') return; // closed the share sheet
+        showToast('แชร์ไม่สำเร็จ', 'ใช้ปุ่ม ⬇ Export CSV แล้วแนบไฟล์เองแทน', true);
+      });
+    if (to) showToast('📋 คัดลอกอีเมลผู้รับแล้ว', 'ถ้าเลือกแอปอีเมล ให้วางในช่อง "ถึง"');
   });
 
   async function startCamera(){
@@ -913,6 +958,17 @@
   })();
 
   function isConnected(){ return !!(cfg.api && cfg.key); }
+
+  // Name goes into the CSV so the supervisor knows whose file it is.
+  function ensureCounterName(){
+    if (cfg.counter) return cfg.counter;
+    const n = (prompt('ใส่ชื่อคนนับ (จะใส่ไว้ในไฟล์ให้หัวหน้ารู้ว่าเป็นของใคร)') || '').trim();
+    if (!n) return '';
+    cfg.counter = n;
+    saveJSON(CFG_KEY, cfg);
+    updateSyncBar();
+    return n;
+  }
   function normKey(s){ return String(s || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
   function partsLoaded(){ return !!(partsCache && partsCache.map); }
   function partInfo(part){ return partsLoaded() ? partsCache.map[normKey(part)] || null : null; }
@@ -1003,8 +1059,8 @@
 
   function updateSyncBar(){
     if (!isConnected()) {
-      syncLine1.textContent = 'โหมดเครื่องเดียว';
-      syncLine2.textContent = 'ยังไม่เชื่อม Google Sheet — กด ⚙ เพื่อตั้งค่า';
+      syncLine1.textContent = '👤 ' + (cfg.counter || '(ยังไม่ใส่ชื่อ — กด ⚙)');
+      syncLine2.textContent = 'เก็บในเครื่องนี้ — นับเสร็จส่งไฟล์ CSV ให้หัวหน้า';
       syncLine2.className = 'sync-line2';
       syncNowBtn.style.display = 'none';
       return;

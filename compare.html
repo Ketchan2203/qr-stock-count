@@ -4,63 +4,70 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>รวมผล & เทียบยอด</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #F5F6FB; --surface: #FFFFFF; --border: #E5E7F2;
-    --text: #1E1B4B; --text-muted: #6B7086;
-    --primary-1: #6C63FF; --primary-2: #8B7CFA;
-    --primary-grad: linear-gradient(135deg, var(--primary-1), var(--primary-2));
-    --teal: #06B6D4;
-    --ok: #16A34A; --ok-bg: #DCFCE7;
-    --short: #DC2626; --short-bg: #FEE2E2;
-    --over: #B45309; --over-bg: #FEF3C7;
-    --none: #4B5563; --none-bg: #F3F4F6;
-    --unk: #4338CA; --unk-bg: #E0E7FF;
-    --shadow-sm: 0 1px 3px rgba(30,27,75,0.06), 0 1px 2px rgba(30,27,75,0.04);
+    --bg: #F4E9E4; --surface: rgba(255,255,255,0.88); --border: #EEDFD6;
+    --text: #3B2C26; --text-muted: #9A857A;
+    --primary-1: #C08360; --primary-2: #E2B191; --primary-deep: #A86A48;
+    --primary-grad: linear-gradient(135deg, #E7BB9C 0%, #C98B66 55%, #B77650 100%);
+    --teal: #B87A55; --cream: #FBF1EA;
+    --ok: #5E8A6C; --ok-bg: #E6F0E8;
+    --short: #B4585A; --short-bg: #F8E4E2;
+    --over: #A8743E; --over-bg: #FBEBDD;
+    --none: #7D7470; --none-bg: #F1ECE9;
+    --unk: #5F7B89; --unk-bg: #E4ECF0;
+    --shadow-sm: 0 2px 6px rgba(150,100,75,0.07), 0 6px 18px rgba(160,105,80,0.06);
+    --font: "Prompt", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Cormorant Garamond", "Prompt", Georgia, serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  html { background: #E3E9EE; }
+  body { margin: 0; font-family: var(--font); font-weight: 400; color: var(--text);
+    background: linear-gradient(170deg, #F6E3DA 0%, #FBF4F0 38%, #EEF0F2 75%, #E3E9EE 100%), var(--bg); min-height: 100vh; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-  h1 { font-size: 20px; margin: 0; background: var(--primary-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  header a { color: var(--primary-1); font-size: 13.5px; font-weight: 700; text-decoration: none; }
-  .lead { color: var(--text-muted); font-size: 13px; margin: 0 0 14px; line-height: 1.5; }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-sm); }
-  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  h1 { font-family: var(--font-display); font-size: 27px; font-weight: 600; letter-spacing: 1.5px; margin: 0; color: #3A2A23; }
+  header a { color: var(--primary-deep); font-size: 13.5px; font-weight: 500; text-decoration: none; }
+  .lead { color: var(--text-muted); font-size: 13px; margin: 0 0 16px; line-height: 1.6; font-weight: 300; }
+  .card { background: var(--surface); border: 1px solid rgba(255,255,255,0.9); border-radius: 24px; padding: 18px; margin-bottom: 14px; box-shadow: var(--shadow-sm); }
+  .card h2 { font-variant-numeric: lining-nums; font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: 0.4px; margin: 0 0 4px; }
   .card .hint { font-size: 12.5px; color: var(--text-muted); margin: 0 0 12px; line-height: 1.5; }
-  .drop { border: 2px dashed #D4D1FF; border-radius: 14px; padding: 18px; text-align: center; color: var(--text-muted); font-size: 13.5px; cursor: pointer; background: #FAFAFF; }
-  .drop.over { border-color: var(--primary-1); background: #F1F0FF; }
-  .drop b { color: var(--primary-1); }
+  .drop { border: 1.5px dashed #E3C3AE; border-radius: 20px; padding: 20px; text-align: center; color: var(--text-muted); font-size: 13.5px; cursor: pointer; background: var(--cream); }
+  .drop.over { border-color: var(--primary-1); background: #F8E6DA; }
+  .drop b { color: var(--primary-deep); font-weight: 500; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
   label.f { font-size: 12px; color: var(--text-muted); display: block; }
   select, input[type=number], input[type=search] {
-    width: 100%; margin-top: 4px; padding: 9px 10px; border-radius: 10px; border: 1.5px solid var(--border);
-    font-size: 14px; background: var(--surface); color: var(--text);
+    width: 100%; margin-top: 4px; padding: 9px 12px; border-radius: 14px; border: 1px solid var(--border);
+    font-family: var(--font); font-size: 14px; background: #FFFDFB; color: var(--text);
   }
   .info { font-size: 13px; margin-top: 10px; }
   .info.ok { color: var(--ok); } .info.err { color: var(--short); }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-  th { background: #F4F4FB; font-weight: 700; position: sticky; top: 0; z-index: 1; }
+  th { background: #F8EDE6; font-weight: 500; position: sticky; top: 0; z-index: 1; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .tbl-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--border); border-radius: 12px; }
+  .tbl-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--border); border-radius: 18px; background: #FFFDFB; }
   .files td { vertical-align: middle; }
   .muted { color: var(--text-muted); font-size: 12px; }
-  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
   .s-ok { background: var(--ok-bg); color: var(--ok); }
   .s-short { background: var(--short-bg); color: var(--short); }
   .s-over { background: var(--over-bg); color: var(--over); }
   .s-none { background: var(--none-bg); color: var(--none); }
   .s-unk { background: var(--unk-bg); color: var(--unk); }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
-  .stat { border-radius: 14px; padding: 12px; cursor: pointer; border: 2px solid transparent; }
+  .stat { border-radius: 20px; padding: 12px 14px; cursor: pointer; border: 1.5px solid transparent; }
   .stat.active { border-color: currentColor; }
-  .stat .n { font-size: 24px; font-weight: 800; }
-  .stat .l { font-size: 12.5px; font-weight: 700; }
+  .stat .n { font-size: 26px; font-weight: 300; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .stat .l { font-size: 12.5px; font-weight: 500; }
   .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .toolbar input { flex: 1; min-width: 180px; margin-top: 0; }
-  button { border: none; border-radius: 12px; padding: 10px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
-  .btn-primary { background: var(--primary-grad); color: #fff; }
+  button { font-family: var(--font); border: none; border-radius: 999px; padding: 10px 18px; font-size: 14px; font-weight: 500; cursor: pointer; }
+  .btn-primary { background: var(--primary-grad); color: #FFFDFB; box-shadow: 0 8px 20px rgba(184,118,80,0.30); }
   .btn-ghost { background: var(--surface); color: var(--text-muted); border: 1.5px solid var(--border); }
   .diff-neg { color: var(--short); font-weight: 700; } .diff-pos { color: var(--over); font-weight: 700; }
   .empty { text-align: center; color: var(--text-muted); padding: 30px; font-size: 13px; }
@@ -70,7 +77,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>📊 รวมผล & เทียบยอด</h1>
+    <h1>รวมผล & เทียบยอด</h1>
     <a href="./">← กลับหน้าสแกน</a>
   </header>
   <p class="lead">สำหรับหัวหน้า: รวมไฟล์ CSV จากมือถือของคนนับทุกคน แล้วเทียบกับยอดในระบบจาก Factorium<br>

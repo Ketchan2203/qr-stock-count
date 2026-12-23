@@ -1,6 +1,6 @@
 // Keeps the app openable without signal (warehouse). Network first with a short
 // timeout so updates still arrive; falls back to the cached copy when offline.
-const CACHE = 'qr-stock-count-v2';
+const CACHE = 'qr-stock-count-v3';
 const ASSETS = ['./index.html', './compare.html', './vendor/xlsx.full.min.js'];
 const TIMEOUT_MS = 4000;
 
